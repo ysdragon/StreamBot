@@ -22,6 +22,7 @@
     /* Type Checking */
     "strict": true, /* Enable all strict type-checking options. */
     "strictNullChecks": false, /* When type checking, take into account null and undefined. */
+    "types": ["bun", "node"], /* Explicitly include Bun and Node globals (TS 7 no longer auto-includes @types). */
     "skipLibCheck": true, /* Skip type checking all .d.ts files. */
 
     "allowJs": true, 

@@ -51,7 +51,7 @@ services:
     depends_on:
       - warp
   warp:
-    image: caomingjun/warp
+    image: caomingjun/warp:latest
     container_name: warp
     restart: always
     devices:

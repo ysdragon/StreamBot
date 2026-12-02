@@ -1,5 +1,5 @@
-# Use Debian (trixie) as the base image
-FROM node:trixie
+# Use the Node.js 24 LTS image on Debian trixie
+FROM node:24-trixie
 
 # Set the working directory
 WORKDIR /home/bots/StreamBot

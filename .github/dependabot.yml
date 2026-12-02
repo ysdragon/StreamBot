@@ -9,3 +9,13 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
+
+  - package-ecosystem: "docker" # Dockerfile base images
+    directory: "/" # Location of Dockerfiles
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "github-actions" # Actions used in workflows
+    directory: "/" # Location of workflow files
+    schedule:
+      interval: "weekly"
