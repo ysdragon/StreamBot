@@ -6,7 +6,7 @@ export default class PlaybackCommand extends BaseCommand {
     name = 'pause';
     aliases = ['resume', 'restart', 'forward', 'rewind', 'seek', 'tracks', 'audio', 'subtitles'];
     description = 'Control playback, seek, and select audio or subtitle tracks.';
-    usage = ['pause', 'resume', 'restart', 'forward 2m', 'rewind 30s', 'seek 24:10', 'tracks', 'audio N', 'subtitles N|off'].join(' · ' + config.prefix);
+    usage = ['pause', 'resume', 'restart', 'forward 2m', 'rewind 30s', 'seek 24:10', 'tracks', 'audio [N]', 'subtitles N|off'].join(' · ' + config.prefix);
 
     async execute({ commandName, args, message, streamingService }: CommandContext) {
         if (message.guild?.id !== config.guildId || message.channel.id !== config.cmdChannelId) return;

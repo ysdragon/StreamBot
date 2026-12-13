@@ -202,7 +202,8 @@ Use the configured command prefix in the command channel. For example, with the 
 | `rewind 30s`, `forward 2m`, `seek 24:10` | Move relative to the current position or jump to a timestamp. Seeking preserves pause. |
 | `restart` | Play the current video from the beginning. |
 | `tracks` | List numbered audio and subtitle tracks with language and title when available. |
-| `audio 2`, `subtitles 1`, `subtitles off` | Select a track or disable subtitles for everyone watching. |
+| `audio`, `audio 2` | List audio tracks with a ✓ beside the active track, or select a track by number. |
+| `subtitles 1`, `subtitles off` | Select or disable subtitles for everyone watching. |
 
 Files with a known duration, including completed video downloads, support these controls. Direct network streams use the existing streaming player. Changing position or tracks reopens the Discord broadcast in the same voice channel.
 

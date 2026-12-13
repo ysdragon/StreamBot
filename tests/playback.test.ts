@@ -64,6 +64,8 @@ test('FFmpeg switches audio and renders the selected subtitle at the seek timest
             '-c:v', 'mpeg4', '-c:a', 'aac', '-c:s', 'srt', file]);
         const player = new FilePlayback(await inspectFile(file), new Bookmark('salon', file, dir));
         expect(player.control('tracks', [])).toContain('fra');
+        const audioTracks = player.control('audio', []);
+        expect(audioTracks).toMatch(/^Audio\n1\. .*✓\n2\. fra · aac$/);
         player.control('seek', ['2s']);
         const render = async (name: string) => {
             const dest = path.join(dir, name);
@@ -78,6 +80,7 @@ test('FFmpeg switches audio and renders the selected subtitle at the seek timest
         };
         const original = await render('original.nut');
         player.control('audio', ['2']);
+        expect(player.control('audio', [])).toMatch(/2\. fra · aac ✓$/);
         player.control('subtitles', ['1']);
         const changed = await render('changed.nut');
         const pixels = (source: string) => ffmpeg(['-ss', '0.5', '-i', source, '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', '-']);

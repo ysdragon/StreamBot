@@ -84,11 +84,13 @@ export class FilePlayback {
     save() { this.bookmark.write(Math.max(0, Math.floor(this.position()))); }
 
     control(action: string, args: string[]) {
-        if (action === 'tracks') {
+        if (action === 'tracks' || (action === 'audio' && !args.length)) {
             const list = (tracks: Track[], selected: number) => tracks.map((t, i) =>
                 `${i + 1}. ${[t.tags?.language, t.tags?.title, t.codec_name].filter(Boolean).join(' · ')}${i === selected ? ' ✓' : ''}`
             ).join('\n') || 'None';
-            return `Audio\n${list(this.info.audio, this.audio)}\nSubtitles\n${list(this.info.subtitles, this.subtitle)}`;
+            const audio = `Audio\n${list(this.info.audio, this.audio)}`;
+            if (action === 'audio') return audio;
+            return `${audio}\nSubtitles\n${list(this.info.subtitles, this.subtitle)}`;
         }
         let position = this.position();
         const arg = args.join(' ');
