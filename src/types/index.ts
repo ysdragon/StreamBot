@@ -266,6 +266,7 @@ export interface YTFlags {
 }
 
 export interface CommandContext {
+	commandName?: string;
 	message: any;
 	args: string[];
 	videos: Video[];

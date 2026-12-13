@@ -95,7 +95,7 @@ export class CommandManager {
 		}
 
 		try {
-			await command.execute(context);
+			await command.execute({ ...context, commandName });
 			return true;
 		} catch (error) {
 			await ErrorUtils.handleError(error, `executing command ${commandName}`, context.message);

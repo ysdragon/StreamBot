@@ -1,0 +1,8 @@
+services:
+  streambot:
+    volumes:
+      - ./src:/home/bots/StreamBot/src:ro
+      - playback-data:/home/bots/StreamBot/playback-data
+
+volumes:
+  playback-data:

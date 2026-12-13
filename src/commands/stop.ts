@@ -17,11 +17,10 @@ export default class StopCommand extends BaseCommand {
 		try {
 			context.streamStatus.manualStop = true;
 
+			await context.streamingService.stopAndClearQueue();
 			await this.sendSuccess(context.message, 'Stopped playing video and cleared queue.');
 			logger.info("Stopped playing video and cleared queue.");
 
-			// Use streaming service to handle the stop and clear queue
-			await context.streamingService.stopAndClearQueue();
 
 		} catch (error) {
 			logger.error("Error during force termination:", error);
