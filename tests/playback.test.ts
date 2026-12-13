@@ -21,11 +21,11 @@ test('seeking, pause, replay choice and isolated bookmarks survive player recrea
             await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
         });
         player.control('pause', []);
-        player.control('aller', ['2:00']);
-        player.control('reculer', ['30s']);
-        player.control('avancer', ['1m']);
-        expect(player.control('aller', ['3:01'])).toContain('invalide');
-        expect(player.control('audio', ['7'])).toContain('indisponible');
+        player.control('seek', ['2:00']);
+        player.control('rewind', ['30s']);
+        player.control('forward', ['1m']);
+        expect(player.control('seek', ['3:01'])).toContain('Invalid position');
+        expect(player.control('audio', ['7'])).toContain('unavailable');
         await Promise.resolve();
         expect(player.position()).toBe(150);
         expect(player.paused).toBe(true);
@@ -38,13 +38,13 @@ test('seeking, pause, replay choice and isolated bookmarks survive player recrea
         expect(restored.offset).toBe(150);
         expect(restored.paused).toBe(true);
         const natural = restored.run(new AbortController().signal, async () => { segments++; });
-        restored.control('reprendre', []);
+        restored.control('resume', []);
         await natural;
         expect(mark.read()).toBe(0);
         expect(segments).toBe(2);
         mark.write(30);
         const restart = new FilePlayback(info, mark);
-        restart.control('recommencer', []);
+        restart.control('restart', []);
         expect(restart.offset).toBe(0);
         expect(restart.paused).toBe(false);
         expect(mark.read()).toBe(0);
@@ -63,8 +63,8 @@ test('FFmpeg switches audio and renders the selected subtitle at the seek timest
             '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:s', '-metadata:s:a:1', 'language=fra',
             '-c:v', 'mpeg4', '-c:a', 'aac', '-c:s', 'srt', file]);
         const player = new FilePlayback(await inspectFile(file), new Bookmark('salon', file, dir));
-        expect(player.control('pistes', [])).toContain('fra');
-        player.control('aller', ['2s']);
+        expect(player.control('tracks', [])).toContain('fra');
+        player.control('seek', ['2s']);
         const render = async (name: string) => {
             const dest = path.join(dir, name);
             await streamFile(file, player, { videoCodec: 'H264', width: 160, height: 120, frameRate: 12,
@@ -78,7 +78,7 @@ test('FFmpeg switches audio and renders the selected subtitle at the seek timest
         };
         const original = await render('original.nut');
         player.control('audio', ['2']);
-        player.control('soustitres', ['1']);
+        player.control('subtitles', ['1']);
         const changed = await render('changed.nut');
         const pixels = (source: string) => ffmpeg(['-ss', '0.5', '-i', source, '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', '-']);
         expect(Math.max(...pixels(original))).toBeLessThan(10);
@@ -92,7 +92,7 @@ test('FFmpeg switches audio and renders the selected subtitle at the seek timest
         };
         expect(crossings(original)).toBeCloseTo(440, -1);
         expect(crossings(changed)).toBeCloseTo(880, -1);
-        player.control('soustitres', ['off']);
+        player.control('subtitles', ['off']);
         expect(Math.max(...pixels(await render('off.nut')))).toBeLessThan(10);
     } finally { rmSync(dir, { recursive: true, force: true }); }
 }, 30000);

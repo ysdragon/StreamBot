@@ -26,7 +26,7 @@ export class StreamingService {
 	private filePlayer?: FilePlayback;
 
 	public controlPlayback(action: string, args: string[]): string {
-		return this.filePlayer?.control(action, args) ?? 'Aucune vidéo compatible en cours. Les contrôles nécessitent un fichier à durée connue.';
+		return this.filePlayer?.control(action, args) ?? 'These controls require a video file with a known duration.';
 	}
 
  	constructor(client: Client, streamStatus: StreamStatus) {
@@ -436,7 +436,7 @@ export class StreamingService {
 			if (session !== this.playbackSession) return;
 			if (typeof inputForFfmpeg === 'string' && fs.existsSync(inputForFfmpeg)) {
 				const info = await inspectFile(inputForFfmpeg).catch(error => {
-					logger.warn('Contrôles de lecture indisponibles', error);
+					logger.warn('Playback controls unavailable', error);
 					return null;
 				});
 				if (session !== this.playbackSession) return;
@@ -448,13 +448,13 @@ export class StreamingService {
 					this.filePlayer = player;
 					onStarted?.();
 					if (player.paused) {
-						await message.reply(`Reprendre à ${timestamp(player.offset)} avec \`${config.prefix}reprendre\` ou repartir du début avec \`${config.prefix}recommencer\`.`);
+						await message.reply(`Resume at ${timestamp(player.offset)} with \`${config.prefix}resume\` or start over with \`${config.prefix}restart\`.`);
 					}
 					await player.run(controller.signal, (signal, ready) =>
 						streamFile(inputForFfmpeg, player, streamOpts, signal, output =>
 							transmitFile(output, this.streamer, streamOpts, signal, ready)
 						),
-						async () => { await message.reply('Piste illisible. Retour aux pistes précédentes.'); }
+						async () => { await message.reply('Unable to play that track. Restoring the previous tracks.'); }
 					);
 					return;
 				}

@@ -22,7 +22,7 @@ export async function inspectFile(file: string) {
     const streams: Track[] = data.streams;
     const duration = Number(data.format?.duration);
     const video = streams.find(s => s.codec_type === 'video' && !s.disposition?.attached_pic);
-    if (!video || !Number.isFinite(duration) || duration <= 0) throw new Error('Durée ou piste vidéo indisponible.');
+    if (!video || !Number.isFinite(duration) || duration <= 0) throw new Error('Video duration or video track unavailable.');
     return { duration, video, audio: streams.filter(s => s.codec_type === 'audio'), subtitles: streams.filter(s => s.codec_type === 'subtitle') };
 }
 
@@ -84,47 +84,47 @@ export class FilePlayback {
     save() { this.bookmark.write(Math.max(0, Math.floor(this.position()))); }
 
     control(action: string, args: string[]) {
-        if (action === 'pistes') {
+        if (action === 'tracks') {
             const list = (tracks: Track[], selected: number) => tracks.map((t, i) =>
                 `${i + 1}. ${[t.tags?.language, t.tags?.title, t.codec_name].filter(Boolean).join(' · ')}${i === selected ? ' ✓' : ''}`
-            ).join('\n') || 'Aucune';
-            return `Audio\n${list(this.info.audio, this.audio)}\nSous-titres\n${list(this.info.subtitles, this.subtitle)}`;
+            ).join('\n') || 'None';
+            return `Audio\n${list(this.info.audio, this.audio)}\nSubtitles\n${list(this.info.subtitles, this.subtitle)}`;
         }
         let position = this.position();
         const arg = args.join(' ');
         switch (action) {
             case 'pause':
-                if (this.paused) return 'La lecture est déjà en pause.';
+                if (this.paused) return 'Playback is already paused.';
                 this.paused = true;
                 break;
-            case 'reprendre':
-                if (!this.paused) return 'La lecture est déjà en cours.';
+            case 'resume':
+                if (!this.paused) return 'Playback is already running.';
                 this.paused = false;
                 break;
-            case 'recommencer':
+            case 'restart':
                 position = 0;
                 this.paused = false;
                 break;
-            case 'aller': case 'avancer': case 'reculer': {
+            case 'seek': case 'forward': case 'rewind': {
                 const amount = parseTime(arg);
-                position = action === 'aller' ? amount : position + (action === 'avancer' ? amount : -amount);
+                position = action === 'seek' ? amount : position + (action === 'forward' ? amount : -amount);
                 if (!Number.isFinite(position) || position < 0 || position >= this.info.duration)
-                    return `Position invalide. Durée de la vidéo : ${timestamp(this.info.duration)}.`;
+                    return `Invalid position. Video duration is ${timestamp(this.info.duration)}.`;
                 break;
             }
-            case 'audio': case 'soustitres': {
+            case 'audio': case 'subtitles': {
                 const audio = action === 'audio';
                 const off = !audio && arg.toLowerCase() === 'off';
                 const tracks = audio ? this.info.audio : this.info.subtitles;
                 const index = Number(arg) - 1;
-                if (!off && (!/^\d+$/.test(arg) || !tracks[index])) return 'Cette piste est indisponible.';
+                if (!off && (!/^\d+$/.test(arg) || !tracks[index])) return 'That track is unavailable.';
                 if ((audio && this.audio === index) || (!audio && this.subtitle === (off ? -1 : index)))
-                    return 'Ce réglage est déjà actif.';
+                    return 'That setting is already active.';
                 if (audio) this.audio = index;
                 else this.subtitle = off ? -1 : index;
                 break;
             }
-            default: return 'Commande de lecture inconnue.';
+            default: return 'Unknown playback command.';
         }
         this.offset = position;
         this.elapsed = 0;
@@ -132,7 +132,7 @@ export class FilePlayback {
         this.segment?.abort();
         this.wake?.();
         this.save();
-        return `${this.paused ? 'En pause' : 'Lecture'} à ${timestamp(position)}.`;
+        return `${this.paused ? 'Paused' : 'Playing'} at ${timestamp(position)}.`;
     }
 
     async run(signal: AbortSignal, play: (segment: AbortSignal, progress: (seconds: number) => void) => Promise<void>,
@@ -143,7 +143,7 @@ export class FilePlayback {
         signal.addEventListener('abort', stop);
         const timer = setInterval(() => {
             if (this.transmitting) {
-                try { this.save(); } catch (err) { console.error('Sauvegarde de lecture impossible', err); }
+                try { this.save(); } catch (err) { console.error('Unable to save playback progress', err); }
             }
         }, 10000);
         let finished = false;

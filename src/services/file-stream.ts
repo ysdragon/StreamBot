@@ -47,7 +47,7 @@ export async function streamFile(file: string, player: FilePlayback, opts: Encod
         proc.stderr.on('data', data => { errors = (errors + data).slice(-2000); });
         const closed = new Promise<void>((resolve, reject) => {
             proc.on('error', reject);
-            proc.on('close', code => code === 0 || signal.aborted ? resolve() : reject(new Error(errors || 'FFmpeg interrompu.')));
+            proc.on('close', code => code === 0 || signal.aborted ? resolve() : reject(new Error(errors || 'FFmpeg stopped unexpectedly.')));
         });
         const stop = () => { proc.kill('SIGKILL'); };
         signal.addEventListener('abort', stop, { once: true });
@@ -71,7 +71,7 @@ export async function transmitFile(output: import('node:stream').Readable,
     try {
         const video = input.video();
         const audio = input.audio();
-        if (!video) throw new Error('Aucune trame vidéo.');
+        if (!video) throw new Error('No video frames found.');
         signal.throwIfAborted();
         let cancel: () => void;
         const interrupted = new Promise<never>((_, reject) => { cancel = () => reject(signal.reason); });
