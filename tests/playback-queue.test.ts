@@ -6,6 +6,7 @@ import path from 'node:path';
 
 let broadcasts = 0;
 let videoFrames = 0;
+let stoppedBroadcasts = 0;
 mock.module('@dank074/discord-video-stream', () => ({
     Utils: { normalizeVideoCodec: (codec: string) => codec },
     Streamer: class {
@@ -19,7 +20,7 @@ mock.module('@dank074/discord-video-stream', () => ({
             this.voiceConnection.streamConnection = conn.mediaConnection;
             return conn;
         }
-        stopStream() { this.voiceConnection.streamConnection = undefined; }
+        stopStream() { if (this.voiceConnection.streamConnection) stoppedBroadcasts++; this.voiceConnection.streamConnection = undefined; }
         leaveVoice() {}
     },
     prepareStream() { throw new Error('Unexpected external stream'); },
@@ -45,7 +46,8 @@ test('Discord commands preserve the queue across stop, restart, seek and track c
         const { CommandManager } = await import('../src/commands/manager');
         const { handleMessageCreate } = await import('../src/events/messageCreate');
         const file = path.join(dir, 'film.mkv');
-        execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=12:d=5', '-c:v', 'mpeg4', file]);
+        execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:r=12:d=5', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=5',
+            '-f', 'lavfi', '-i', 'sine=frequency=880:duration=5', '-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'mpeg4', file]);
         const messages: string[] = [];
         const client = { user: { id: 'bot', setActivity() {} } };
         const message: any = { client, author: { id: 'viewer', username: 'viewer' }, guild: { id: 'guild' },
@@ -62,7 +64,19 @@ test('Discord commands preserve the queue across stop, restart, seek and track c
         const enqueue = (title: string) => bot.service.getQueueService().add(file, title, 'viewer', 'local');
         await enqueue('film');
         const first = bot.service.playFromQueue(message);
-        await until(() => broadcasts === 1);
+        await until(() => videoFrames > 0);
+        await command('!!pause');
+        const pausedFrame = videoFrames;
+        await command('!!audio 2');
+        await Bun.sleep(150);
+        expect(videoFrames).toBe(pausedFrame);
+        await command('!!resume');
+        await until(() => videoFrames > pausedFrame);
+        await command('!!audio 1');
+        const switchedFrame = videoFrames;
+        await until(() => videoFrames > switchedFrame);
+        expect(broadcasts).toBe(1);
+        expect(stoppedBroadcasts).toBe(0);
         await command('!!pause');
         await command('!!seek 0:02');
         await command('!!stop');
@@ -76,12 +90,12 @@ test('Discord commands preserve the queue across stop, restart, seek and track c
         await command('!!resume');
         await until(() => broadcasts === 2);
         await command('!!rewind 1s');
-        await until(() => broadcasts === 3);
+        expect(broadcasts).toBe(2);
         expect(bot.service.getQueueService().getLength()).toBe(2);
         await command('!!subtitles 99');
         expect(messages.at(-1)).toContain('unavailable');
         await second;
-        await until(() => broadcasts === 4);
+        await until(() => broadcasts === 3);
         expect(bot.service.getQueueService().getLength()).toBe(1);
         expect(messages.filter(m => m.includes('Finished playing')).length).toBe(1);
         await until(() => !bot.status.playing);

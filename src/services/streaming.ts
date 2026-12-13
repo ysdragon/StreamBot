@@ -3,7 +3,7 @@ import { Streamer, Utils, prepareStream, playStream } from "@dank074/discord-vid
 import fs from 'fs';
 import path from 'node:path';
 import { Bookmark, FilePlayback, inspectFile, timestamp } from './playback.js';
-import { streamFile, transmitFile } from './file-stream.js';
+import { playFile } from './file-stream.js';
 import config from "../config.js";
 import { MediaService } from './media.js';
 import { QueueService } from './queue.js';
@@ -450,10 +450,7 @@ export class StreamingService {
 					if (player.paused) {
 						await message.reply(`Resume at ${timestamp(player.offset)} with \`${config.prefix}resume\` or start over with \`${config.prefix}restart\`.`);
 					}
-					await player.run(controller.signal, (signal, ready) =>
-						streamFile(inputForFfmpeg, player, streamOpts, signal, output =>
-							transmitFile(output, this.streamer, streamOpts, signal, ready)
-						),
+					await playFile(inputForFfmpeg, player, this.streamer, streamOpts, controller.signal,
 						async () => { await message.reply('Unable to play that track. Restoring the previous tracks.'); }
 					);
 					return;

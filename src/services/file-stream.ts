@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { Streamer } from '@dank074/discord-video-stream';
 import type { FilePlayback } from './playback.js';
 
 interface Encoding {
@@ -60,10 +61,44 @@ export async function streamFile(file: string, player: FilePlayback, opts: Encod
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
+// A file owns one Discord broadcast. Only the encoder and demuxer are replaced
+// when the viewer changes tracks, seeks, or resumes from a pause.
+export async function playFile(file: string, player: FilePlayback, streamer: Streamer, opts: Encoding,
+    lifetime: AbortSignal, onTrackFailure: () => Promise<void>) {
+    type Connection = Awaited<ReturnType<Streamer['createStream']>>;
+    let conn: Connection | undefined;
+    let ownedStream: Connection['mediaConnection'] | undefined;
+    try {
+        await player.run(lifetime, async (segment, progress) => {
+            if (!conn) {
+                lifetime.throwIfAborted();
+                let cancel: () => void;
+                const stopped = new Promise<never>((_, reject) => { cancel = () => reject(lifetime.reason); });
+                lifetime.addEventListener('abort', cancel, { once: true });
+                try {
+                    const pending = streamer.createStream();
+                    ownedStream = streamer.voiceConnection?.streamConnection;
+                    conn = await Promise.race([pending, stopped]);
+                    lifetime.throwIfAborted();
+                    conn.setPacketizer(opts.videoCodec);
+                    conn.mediaConnection.setSpeaking(player.info.audio.length > 0);
+                    conn.mediaConnection.setVideoAttributes(true, { width: opts.width, height: opts.height, fps: Math.round(opts.frameRate) });
+                } finally { lifetime.removeEventListener('abort', cancel); }
+            }
+            const connection = conn;
+            await streamFile(file, player, opts, segment, output => transmitFile(output, connection, opts, segment, progress));
+        }, onTrackFailure);
+    } finally {
+        if (ownedStream && streamer.voiceConnection?.streamConnection === ownedStream) {
+            streamer.stopStream();
+        }
+    }
+}
+
 // Preserve the encoded packets consumed during format detection. The live player's
 // low-latency demuxer discards those packets, which would skip ahead after each seek.
-export async function transmitFile(output: import('node:stream').Readable,
-    streamer: import('@dank074/discord-video-stream').Streamer, opts: Encoding,
+async function transmitFile(output: import('node:stream').Readable,
+    conn: Awaited<ReturnType<Streamer['createStream']>>, opts: Encoding,
     signal: AbortSignal, progress: (seconds: number) => void) {
     const { Demuxer } = await import('node-av');
     signal.throwIfAborted();
@@ -73,47 +108,28 @@ export async function transmitFile(output: import('node:stream').Readable,
         const audio = input.audio();
         if (!video) throw new Error('No video frames found.');
         signal.throwIfAborted();
-        let cancel: () => void;
-        const interrupted = new Promise<never>((_, reject) => { cancel = () => reject(signal.reason); });
-        signal.addEventListener('abort', cancel, { once: true });
-        const pending = streamer.createStream();
-        const connection = streamer.voiceConnection?.streamConnection;
-        try {
-            const conn = await Promise.race([pending, interrupted]);
-            conn.setPacketizer(opts.videoCodec);
-            conn.mediaConnection.setSpeaking(!!audio);
-            conn.mediaConnection.setVideoAttributes(true, { width: opts.width, height: opts.height, fps: Math.round(opts.frameRate) });
-            let firstPts: number | undefined;
-            const start = performance.now();
-            for await (const packet of input.packets()) {
-                if (!packet) break;
-                try {
-                    signal.throwIfAborted();
-                    const isVideo = packet.streamIndex === video.index;
-                    const stream = isVideo ? video : audio;
-                    if (!stream || !packet.data) continue;
-                    const ms = 1000 * stream.timeBase.num / stream.timeBase.den;
-                    const pts = Number(packet.pts) * ms;
-                    firstPts ??= pts;
-                    const elapsed = Math.max(0, pts - firstPts);
-                    const delay = start + elapsed - performance.now();
-                    if (delay >= 1) await sleep(delay, undefined, { signal });
-                    signal.throwIfAborted();
-                    const duration = Number(packet.duration) * ms || (isVideo ? 1000 / opts.frameRate : 20);
-                    if (isVideo) {
-                        conn.sendVideoFrame(Buffer.from(packet.data), duration);
-                        progress(elapsed / 1000);
-                    } else conn.sendAudioFrame(Buffer.from(packet.data), duration);
-                } finally { packet.free(); }
-            }
-        } finally {
-            signal.removeEventListener('abort', cancel);
-            // Stop before a replacement broadcast is opened.
-            if (streamer.voiceConnection?.streamConnection === connection) {
-                connection?.setSpeaking(false);
-                connection?.setVideoAttributes(false);
-                streamer.stopStream();
-            }
+        let firstPts: number | undefined;
+        const start = performance.now();
+        for await (const packet of input.packets()) {
+            if (!packet) break;
+            try {
+                signal.throwIfAborted();
+                const isVideo = packet.streamIndex === video.index;
+                const stream = isVideo ? video : audio;
+                if (!stream || !packet.data) continue;
+                const ms = 1000 * stream.timeBase.num / stream.timeBase.den;
+                const pts = Number(packet.pts) * ms;
+                firstPts ??= pts;
+                const elapsed = Math.max(0, pts - firstPts);
+                const delay = start + elapsed - performance.now();
+                if (delay >= 1) await sleep(delay, undefined, { signal });
+                signal.throwIfAborted();
+                const duration = Number(packet.duration) * ms || (isVideo ? 1000 / opts.frameRate : 20);
+                if (isVideo) {
+                    conn.sendVideoFrame(Buffer.from(packet.data), duration);
+                    progress(elapsed / 1000);
+                } else conn.sendAudioFrame(Buffer.from(packet.data), duration);
+            } finally { packet.free(); }
         }
     } finally { await input.close(); }
 }

@@ -205,7 +205,7 @@ Use the configured command prefix in the command channel. For example, with the 
 | `audio`, `audio 2` | List audio tracks with a ✓ beside the active track, or select a track by number. |
 | `subtitles 1`, `subtitles off` | Select or disable subtitles for everyone watching. |
 
-Files with a known duration, including completed video downloads, support these controls. Direct network streams use the existing streaming player. Changing position or tracks reopens the Discord broadcast in the same voice channel.
+Files with a known duration, including completed video downloads, support these controls. Direct network streams use the existing streaming player. Pausing, resuming, seeking, and changing tracks keep viewers in the same Discord broadcast.
 
 The bot saves progress for each voice channel and video every ten seconds and on playback changes. Opening an unfinished video prompts for `resume` or `restart`. Finishing the video clears its bookmark. Docker Compose stores bookmarks in the `playback-data` volume. Other installations can set `PLAYBACK_DATA_DIR` to a persistent directory.
 
