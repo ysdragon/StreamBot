@@ -14,6 +14,7 @@ import { requireAuth } from "./middleware/auth.js";
 import authRoutes from "./routes/auth.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import uploadRoutes from "./routes/upload.js";
+import cookieRoutes from "./routes/cookies.js";
 import previewRoutes from "./routes/preview.js";
 
 const app = express();
@@ -52,6 +53,7 @@ app.use(requireAuth);
 app.use('/', authRoutes);
 app.use('/', dashboardRoutes);
 app.use('/', uploadRoutes);
+app.use('/', cookieRoutes);
 app.use('/', previewRoutes);
 
 // Create necessary directories

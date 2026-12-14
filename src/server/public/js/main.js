@@ -884,3 +884,35 @@ class FaviconManager {
 
 const faviconManager = new FaviconManager();
 
+
+document.getElementById('cookiesForm')?.addEventListener('submit', async function (event) {
+	event.preventDefault();
+	const input = document.getElementById('cookiesFile');
+	const status = document.getElementById('cookiesStatus');
+	const button = this.querySelector('button');
+	const file = input.files[0];
+	if (!file || file.size > 1024 * 1024) {
+		status.textContent = 'Choose a cookie file of up to 1 MiB.';
+		return;
+	}
+	button.disabled = true;
+	status.textContent = 'Updating cookies…';
+	try {
+		const response = await fetch('/api/cookies', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/octet-stream', 'X-StreamBot-Upload': 'cookies' },
+			body: file
+		});
+		if (response.redirected) {
+			status.textContent = 'Your session has expired. Sign in again.';
+			return;
+		}
+		const result = await response.json();
+		status.textContent = result.message;
+		if (response.ok) this.reset();
+	} catch {
+		status.textContent = 'Upload failed. Try again.';
+	} finally {
+		button.disabled = false;
+	}
+});

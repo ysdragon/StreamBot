@@ -1,0 +1,10 @@
+services:
+  streambot:
+    volumes:
+      - ./src:/home/bots/StreamBot/src:ro
+      - cookie-data:/home/bots/StreamBot/cookie-data
+      - playback-data:/home/bots/StreamBot/playback-data
+
+volumes:
+  cookie-data:
+  playback-data:

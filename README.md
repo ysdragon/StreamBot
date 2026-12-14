@@ -192,6 +192,23 @@ docker compose -f docker-compose-warp.yml up -d
 | `queue` | Display the current video queue | |
 | `list` | Show available local videos | |
 
+### File playback controls
+
+Use the configured command prefix in the command channel. For example, with the prefix `!!`, use `!!rewind 30s`.
+
+| Command | Effect |
+|---------|--------|
+| `pause`, `resume` | Pause the current video or continue from its current position. |
+| `rewind 30s`, `forward 2m`, `seek 24:10` | Move relative to the current position or jump to a timestamp. Seeking preserves pause. |
+| `restart` | Play the current video from the beginning. |
+| `tracks` | List numbered audio and subtitle tracks with language and title when available. |
+| `audio`, `audio 2` | List audio tracks with a ✓ beside the active track, or select a track by number. |
+| `subtitles 1`, `subtitles off` | Select or disable subtitles for everyone watching. |
+
+Files with a known duration, including completed video downloads, support these controls. Direct network streams use the existing streaming player. Pausing, resuming, seeking, and changing tracks keep viewers in the same Discord broadcast.
+
+The bot saves progress for each voice channel and video every ten seconds and on playback changes. Opening an unfinished video prompts for `resume` or `restart`. Finishing the video clears its bookmark. Docker Compose stores bookmarks in the `playback-data` volume. Other installations can set `PLAYBACK_DATA_DIR` to a persistent directory.
+
 ### 🔧 Utility Commands
 
 | Command | Description | Aliases |

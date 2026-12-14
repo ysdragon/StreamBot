@@ -7,6 +7,7 @@ import got from "got";
 import { YTFlags } from "../types/index.js";
 import logger from "./logger.js";
 import config from "../config.js";
+import { cookiesForDownload } from "./cookie-file.js";
 import { spawn } from "node:child_process";
 
 let determinedFilename: string;
@@ -44,12 +45,6 @@ const exePath = nodePath.resolve(scriptsPath, filename);
 
 function args(url: string, options: Partial<YTFlags>): string[] {
 	const optArgs: string[] = [];
-	
-	// Add cookies file if configured
-	if (config.ytdlpCookiesPath && existsSync(config.ytdlpCookiesPath)) {
-		optArgs.push('--cookies');
-		optArgs.push(config.ytdlpCookiesPath);
-	}
 	
 	for (const [key, val] of Object.entries(options)) {
 		if (val === null || val === undefined) {
@@ -106,11 +101,21 @@ export async function downloadExecutable() {
 }
 
 export function exec(url: string, options: Partial<YTFlags> = {}, spawnOptions: Record<string, any> = {}) {
-	return spawn(exePath, args(url, options), {
-		windowsHide: true,
-		...spawnOptions,
-		stdio: ["ignore", "pipe", "pipe"]
-	});
+	const cookieJar = cookiesForDownload(config.ytdlpCookiesPath);
+	try {
+		const flags = args(url, options);
+		if (cookieJar.file) flags.push('--cookies', cookieJar.file);
+		const proc = spawn(exePath, flags, {
+			windowsHide: true,
+			...spawnOptions,
+			stdio: ['ignore', 'pipe', 'pipe']
+		});
+		proc.once('close', cookieJar.cleanup);
+		return proc;
+	} catch (err) {
+		cookieJar.cleanup();
+		throw err;
+	}
 }
 
 export default async function ytdl(url: string, options: Partial<YTFlags> = {}, spawnOptions: Record<string, any> = {}) {
@@ -158,10 +163,8 @@ export async function downloadToTempFile(url: string, options: Partial<YTFlags> 
 		noWarnings: true,
 	};
 
-	const proc = spawn(exePath, args(url, downloadOptions), {
-		windowsHide: true,
-		stdio: ["ignore", "ignore", "pipe"]
-	});
+	const proc = exec(url, downloadOptions);
+	proc.stdout?.resume();
 
 	let errorData = "";
 	proc.stderr?.on('data', (chunk) => {

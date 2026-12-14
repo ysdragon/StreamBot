@@ -1,6 +1,9 @@
 import { Client, Message } from "@lng2004/discord.js-selfbot-v13";
 import { Streamer, Utils, prepareStream, playStream } from "@dank074/discord-video-stream";
 import fs from 'fs';
+import path from 'node:path';
+import { Bookmark, FilePlayback, inspectFile, timestamp } from './playback.js';
+import { playFile } from './file-stream.js';
 import config from "../config.js";
 import { MediaService } from './media.js';
 import { QueueService } from './queue.js';
@@ -20,6 +23,11 @@ export class StreamingService {
 	// Bumped by every playVideo and skip: a playback whose session is no longer current was
 	// replaced, so it must leave the queue and the stream status to the newer one
 	private playbackSession: number = 0;
+	private filePlayer?: FilePlayback;
+
+	public controlPlayback(action: string, args: string[]): string {
+		return this.filePlayer?.control(action, args) ?? 'These controls require a video file with a known duration.';
+	}
 
  	constructor(client: Client, streamStatus: StreamStatus) {
  		this.streamer = new Streamer(client);
@@ -77,7 +85,7 @@ export class StreamingService {
 
 
 	public async playFromQueue(message: Message): Promise<void> {
-		if (this.streamStatus.playing) {
+		if (this.streamStatus.playing || this.queueService.getQueueStatus().isPlaying) {
 			await DiscordUtils.sendError(message, 'Already playing a video. Use skip command to skip current video.');
 			return;
 		}
@@ -111,7 +119,8 @@ export class StreamingService {
 
 		try {
 			// Stop the current stream immediately
-			this.playbackSession++;
+			const generation = ++this.playbackSession;
+			this.filePlayer = undefined;
 			this.streamStatus.manualStop = true;
 			this.controller?.abort();
 			this.streamer.stopStream();
@@ -130,6 +139,7 @@ export class StreamingService {
 			const currentTitle = currentItem ? currentItem.title : 'current video';
 			await DiscordUtils.sendInfo(message, 'Skipping', `Skipping \`${currentTitle}\`. Playing next: \`${nextItem.title}\``);
 
+			if (generation !== this.playbackSession) return;
 			// Reset manual stop flag since we're starting a new video
 			this.streamStatus.manualStop = false;
 
@@ -152,11 +162,14 @@ export class StreamingService {
 		// Ensure queue is marked as playing
 		this.queueService.setPlaying(true);
 
+		const generation = this.playbackSession;
 		// Collect video parameters if respect_video_params is enabled
 		let videoParams = undefined;
 		if (config.respect_video_params) {
 			videoParams = await this.getVideoParameters(queueItem.url, queueItem.headers);
 		}
+
+		if (generation !== this.playbackSession) return;
 
 		// Log playing video
 		logger.info(`Playing from queue: ${queueItem.title} (${queueItem.url})`);
@@ -292,7 +305,9 @@ export class StreamingService {
 	}
 
 	private async handleQueueAdvancement(message: Message): Promise<void> {
+		const generation = this.playbackSession;
 		await DiscordUtils.sendFinishMessage(message);
+		if (generation !== this.playbackSession) return;
 
 		// The video finished playing, so remove it from the queue
 		const finishedItem = this.queueService.getCurrent();
@@ -306,6 +321,7 @@ export class StreamingService {
 		if (nextItem) {
 			logger.info(`Auto-playing next item from queue: ${nextItem.title}`);
 			setTimeout(() => {
+				if (generation !== this.playbackSession) return;
 				this.playVideoFromQueueItem(message, nextItem).catch(err =>
 					ErrorUtils.handleError(err, 'auto-playing next item')
 				);
@@ -396,6 +412,7 @@ export class StreamingService {
 		const [guildId, channelId] = [config.guildId, config.videoChannelId];
 		const session = ++this.playbackSession;
 		this.streamStatus.manualStop = false;
+		this.controller = null;
 
 		if (title) {
 			const currentQueueItem = this.queueService.getCurrent();
@@ -416,12 +433,37 @@ export class StreamingService {
 			await DiscordUtils.sendPlaying(message, title || videoSource);
 
 			const streamOpts = this.setupStreamConfiguration(videoParams, headers);
+			if (session !== this.playbackSession) return;
+			if (typeof inputForFfmpeg === 'string' && fs.existsSync(inputForFfmpeg)) {
+				const info = await inspectFile(inputForFfmpeg).catch(error => {
+					logger.warn('Playback controls unavailable', error);
+					return null;
+				});
+				if (session !== this.playbackSession) return;
+				if (info) {
+					const controller = new AbortController();
+					this.controller = controller;
+					const key = tempFile ? videoSource : path.resolve(inputForFfmpeg);
+					const player = new FilePlayback(info, new Bookmark(channelId, key));
+					this.filePlayer = player;
+					onStarted?.();
+					if (player.paused) {
+						await message.reply(`Resume at ${timestamp(player.offset)} with \`${config.prefix}resume\` or start over with \`${config.prefix}restart\`.`);
+					}
+					await playFile(inputForFfmpeg, player, this.streamer, streamOpts, controller.signal,
+						async () => { await message.reply('Unable to play that track. Restoring the previous tracks.'); }
+					);
+					return;
+				}
+			}
 			await this.executeStreamWorkflow(inputForFfmpeg, streamOpts, message, title || videoSource, videoSource, onStarted);
 		} catch (error) {
-			await ErrorUtils.handleError(error, `playing video: ${title || videoSource}`);
-			if (session === this.playbackSession && this.controller && !this.controller.signal.aborted) this.controller.abort();
+			if (session !== this.playbackSession) return;
+			this.controller?.abort();
+			await ErrorUtils.handleError(error, `playing video: ${title || videoSource}`, message);
 			this.markVideoAsFailed(videoSource);
 		} finally {
+			if (session === this.playbackSession) this.filePlayer = undefined;
 			await this.finalizeStream(message, tempFile, session);
 		}
 	}
@@ -456,6 +498,8 @@ export class StreamingService {
 	}
 
 	public async stopAndClearQueue(): Promise<void> {
+		this.playbackSession++;
+		this.filePlayer = undefined;
 		// Clear the queue
 		this.queueService.clearQueue();
 		logger.info("Queue cleared by stop command");

@@ -7,3 +7,5 @@ videos/
 tmp/
 *.sock
 cookies.txt
+/playback-data/
+/cookie-data/
